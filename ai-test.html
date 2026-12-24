@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width,
+             initial-scale=1.0"
+  >
+
+  <title>Exam Studio — Local AI Test</title>
+
+  <style>
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      max-width: 650px;
+      margin: auto;
+    }
+
+    h1 {
+      font-size: 27px;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      color: #8b949e;
+      margin-bottom: 25px;
+    }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 90px;
+      padding: 12px;
+      border-radius: 9px;
+      border: 1px solid #30363d;
+      background: #0d1117;
+      color: white;
+      font-size: 15px;
+      resize: vertical;
+    }
+
+    button {
+      width: 100%;
+      padding: 13px;
+      margin-top: 10px;
+      border: none;
+      border-radius: 9px;
+      background: #238636;
+      color: white;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #2ea043;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .secondary {
+      background: #21262d;
+      border: 1px solid #30363d;
+    }
+
+    .secondary:hover {
+      background: #30363d;
+    }
+
+    .status {
+      color: #58a6ff;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #30363d;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    #progressBar {
+      width: 0%;
+      height: 100%;
+      background: #2ea043;
+      transition: width 0.3s;
+    }
+
+    #progressText {
+      margin-top: 8px;
+      color: #8b949e;
+      font-size: 13px;
+    }
+
+    .result {
+      text-align: center;
+      padding: 22px;
+      border-radius: 12px;
+      font-size: 22px;
+      font-weight: bold;
+      background: #21262d;
+      overflow-wrap: anywhere;
+    }
+
+    .duplicate {
+      background: #3b1720;
+      color: #ff7b72;
+    }
+
+    .different {
+      background: #163b28;
+      color: #56d364;
+    }
+
+    .uncertain {
+      background: #3b3217;
+      color: #e3b341;
+    }
+
+    .error {
+      color: #ff7b72;
+    }
+
+    .examples {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .examples button {
+      font-size: 13px;
+      font-weight: normal;
+    }
+
+    #reason {
+      color: #8b949e;
+      font-size: 13px;
+      margin-top: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .small {
+      font-size: 12px;
+      color: #8b949e;
+      line-height: 1.5;
+    }
+
+  </style>
+
+</head>
+
+<body>
+
+  <main class="container">
+
+    <h1>Local AI Duplicate Detector</h1>
+
+    <p class="subtitle">
+      Exam Studio — Experimental AI Module
+    </p>
+
+    <section class="card">
+
+      <strong>AI engine status</strong>
+
+      <p id="status" class="status">
+        Not initialized
+      </p>
+
+      <div class="progress-track">
+        <div id="progressBar"></div>
+      </div>
+
+      <div id="progressText">0%</div>
+
+      <button id="loadAI">
+        Initialize Local AI
+      </button>
+
+      <p class="small">
+        The first model download may be large.
+        Compatible WebGPU hardware is required.
+        Questions sent to this test remain local.
+      </p>
+
+    </section>
+
+    <section class="card">
+
+      <label class="label">
+        Question A
+      </label>
+
+      <textarea
+        id="questionA"
+        placeholder="Enter first question..."
+      >Who painted the Mona Lisa?</textarea>
+
+      <label class="label" style="margin-top:15px">
+        Question B
+      </label>
+
+      <textarea
+        id="questionB"
+        placeholder="Enter second question..."
+      >Who is the artist of the Mona Lisa?</textarea>
+
+      <button id="compareBtn">
+        Compare Questions
+      </button>
+
+    </section>
+
+    <section class="card">
+
+      <strong>Quick test examples</strong>
+
+      <div class="examples">
+
+        <button
+          class="secondary"
+          data-example="1"
+        >
+          Reworded duplicate
+        </button>
+
+        <button
+          class="secondary"
+          data-example="2"
+        >
+          Different artwork
+        </button>
+
+        <button
+          class="secondary"
+          data-example="3"
+        >
+          Same capital
+        </button>
+
+        <button
+          class="secondary"
+          data-example="4"
+        >
+          Different historical fact
+        </button>
+
+      </div>
+
+    </section>
+
+    <section class="card">
+
+      <div id="result" class="result">
+        Waiting for test
+      </div>
+
+      <div id="reason"></div>
+
+    </section>
+
+  </main>
+
+
+  <script>
+
+    // =====================================
+    // WORKER CONNECTION
+    // =====================================
+
+    let worker = null;
+    let activeRequest = null;
+    let requestCounter = 0;
+    let initializing = false;
+
+    const status =
+      document.getElementById("status");
+
+    const progressBar =
+      document.getElementById("progressBar");
+
+    const progressText =
+      document.getElementById("progressText");
+
+    const resultBox =
+      document.getElementById("result");
+
+    const reason =
+      document.getElementById("reason");
+
+    const loadBtn =
+      document.getElementById("loadAI");
+
+    const compareBtn =
+      document.getElementById("compareBtn");
+
+
+    function getWorker() {
+
+      if (worker) {
+        return worker;
+      }
+
+      worker = new Worker(
+        "./ai-worker.js"
+      );
+
+      worker.onmessage = handleWorkerMessage;
+
+      worker.onerror = event => {
+
+        showError(
+          "Worker failed: " + event.message
+        );
+
+        worker?.terminate();
+        worker = null;
+        initializing = false;
+        loadBtn.disabled = false;
+
+      };
+
+      return worker;
+
+    }
+
+
+    function showError(message) {
+
+      status.textContent = message;
+      status.className = "status error";
+
+      resultBox.textContent = "ERROR";
+      resultBox.className =
+        "result uncertain";
+
+      reason.textContent = message;
+
+      compareBtn.disabled = false;
+      activeRequest = null;
+
+    }
+
+
+    // =====================================
+    // INITIALIZE AI
+    // =====================================
+
+    loadBtn.addEventListener("click", () => {
+
+      if (initializing) {
+        return;
+      }
+
+      try {
+
+        initializing = true;
+
+        loadBtn.disabled = true;
+
+        status.className = "status";
+
+        status.textContent =
+          "Starting local AI...";
+
+        getWorker().postMessage({
+          action: "initialize"
+        });
+
+      } catch (error) {
+
+        initializing = false;
+        loadBtn.disabled = false;
+
+        showError(error.message);
+
+      }
+
+    });
+
+
+    // =====================================
+    // COMPARE QUESTIONS
+    // =====================================
+
+    compareBtn.addEventListener("click", () => {
+
+      const questionA =
+        document.getElementById(
+          "questionA"
+        ).value.trim();
+
+      const questionB =
+        document.getElementById(
+          "questionB"
+        ).value.trim();
+
+      if (!questionA || !questionB) {
+
+        showError(
+          "Please enter both questions."
+        );
+
+        return;
+
+      }
+
+      try {
+
+        activeRequest = ++requestCounter;
+
+        compareBtn.disabled = true;
+
+        resultBox.className = "result";
+
+        resultBox.textContent =
+          "Processing...";
+
+        reason.textContent = "";
+
+        getWorker().postMessage({
+
+          action: "compare",
+
+          id: activeRequest,
+
+          questionA,
+
+          questionB
+
+        });
+
+      } catch (error) {
+
+        showError(error.message);
+
+      }
+
+    });
+
+
+    // =====================================
+    // RECEIVE AI RESULTS
+    // =====================================
+
+    function handleWorkerMessage(event) {
+
+      const data = event.data;
+
+      if (data.type === "status") {
+
+        status.className = "status";
+
+        status.textContent =
+          data.message;
+
+      }
+
+      else if (data.type === "progress") {
+
+        const percentage = Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              Number(data.progress || 0) * 100
+            )
+          )
+        );
+
+        progressBar.style.width =
+          percentage + "%";
+
+        progressText.textContent =
+          percentage + "%";
+
+        status.textContent =
+          data.message;
+
+      }
+
+      else if (data.type === "ready") {
+
+        initializing = false;
+
+        loadBtn.textContent =
+          "AI Ready";
+
+        loadBtn.disabled = true;
+
+        status.className = "status";
+
+        status.textContent =
+          data.message;
+
+        progressBar.style.width = "100%";
+
+        progressText.textContent = "100%";
+
+      }
+
+      else if (data.type === "result") {
+
+        if (data.id !== activeRequest) {
+          return;
+        }
+
+        compareBtn.disabled = false;
+
+        activeRequest = null;
+
+        displayResult(data.result);
+
+      }
+
+      else if (data.type === "error") {
+
+        initializing = false;
+
+        loadBtn.disabled = false;
+
+        loadBtn.textContent =
+          "Retry AI Initialization";
+
+        showError(data.message);
+
+      }
+
+    }
+
+
+    // =====================================
+    // DISPLAY CLASSIFICATION
+    // =====================================
+
+    function displayResult(data) {
+
+      const labels = {
+
+        duplicate: "DUPLICATE",
+
+        different: "DIFFERENT",
+
+        uncertain: "UNCERTAIN"
+
+      };
+
+      resultBox.textContent =
+        labels[data.result] || "UNCERTAIN";
+
+      resultBox.className =
+        "result " + data.result;
+
+      reason.textContent =
+        data.reason +
+        " | Method: " +
+        data.method;
+
+      if (data.confidence !== null) {
+
+        reason.textContent +=
+          " | Confidence: " +
+          data.confidence + "%";
+
+      }
+
+    }
+
+
+    // =====================================
+    // QUICK EXAMPLES
+    // =====================================
+
+    const examples = {
+
+      1: [
+
+        "Who painted the Mona Lisa?",
+
+        "Who is the artist of the Mona Lisa?"
+
+      ],
+
+      2: [
+
+        "Who painted the Mona Lisa?",
+
+        "Who painted The Last Supper?"
+
+      ],
+
+      3: [
+
+        "What is the capital of India?",
+
+        "Which city is India's capital?"
+
+      ],
+
+      4: [
+
+        "When did the Renaissance begin?",
+
+        "In which country did the Renaissance begin?"
+
+      ]
+
+    };
+
+
+    document
+      .querySelectorAll("[data-example]")
+      .forEach(button => {
+
+        button.addEventListener(
+          "click",
+          () => {
+
+            const pair =
+              examples[
+                button.dataset.example
+              ];
+
+            document.getElementById(
+              "questionA"
+            ).value = pair[0];
+
+            document.getElementById(
+              "questionB"
+            ).value = pair[1];
+
+            resultBox.textContent =
+              "Ready to compare";
+
+            resultBox.className = "result";
+
+            reason.textContent = "";
+
+          }
+        );
+
+      });
+
+  </script>
+
+</body>
+
+</html>
