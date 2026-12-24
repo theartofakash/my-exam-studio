@@ -1,295 +1,608 @@
-// =====================================
-// LOCAL AI ENGINE — EXAM STUDIO
-// Runs inside a dedicated Web Worker
-// =====================================
+// ============================================
+// EXAM STUDIO — LOCAL WEBLLM WORKER
+// ============================================
 
 const MODEL =
-  "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+    "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
 
 const CDN =
-  "https://esm.run/@mlc-ai/web-llm";
+    "https://esm.run/@mlc-ai/web-llm";
 
 let engine = null;
+
 let loadingPromise = null;
+
 let queue = Promise.resolve();
 
+
+// ============================================
+// SEND MESSAGE TO WEBSITE
+// ============================================
+
 function send(type, data = {}) {
-  self.postMessage({ type, ...data });
+
+    self.postMessage({
+        type,
+        ...data
+    });
+
 }
+
+
+// ============================================
+// INITIALIZE LOCAL AI
+// ============================================
 
 async function initializeAI() {
 
-  if (engine) {
-    return engine;
-  }
+    if (engine) {
 
-  if (loadingPromise) {
-    return loadingPromise;
-  }
+        return engine;
 
-  loadingPromise = (async () => {
-
-    send("status", {
-      message: "Checking WebGPU..."
-    });
-
-    if (!self.navigator.gpu) {
-      throw new Error(
-        "WebGPU is unavailable on this browser."
-      );
     }
 
-    const adapter =
-      await self.navigator.gpu.requestAdapter();
+    if (loadingPromise) {
 
-    if (!adapter) {
-      throw new Error(
-        "No compatible GPU adapter found."
-      );
+        return loadingPromise;
+
     }
 
-    send("status", {
-      message: "Loading WebLLM library..."
-    });
+    loadingPromise = (async () => {
 
-    const webllm = await import(CDN);
+        send("status", {
+            message: "Checking WebGPU..."
+        });
 
-    send("status", {
-      message: "Downloading or loading AI model..."
-    });
+        if (!self.navigator.gpu) {
 
-    const loadedEngine =
-      await webllm.CreateMLCEngine(MODEL, {
-
-        initProgressCallback: progress => {
-
-          send("progress", {
-            message: progress.text,
-            progress: progress.progress
-          });
+            throw new Error(
+                "WebGPU is unavailable on this browser."
+            );
 
         }
 
-      });
+        const adapter =
+            await self.navigator.gpu.requestAdapter();
 
-    engine = loadedEngine;
+        if (!adapter) {
 
-    send("ready", {
-      message: "Local AI is ready."
-    });
+            throw new Error(
+                "No compatible GPU adapter found."
+            );
 
-    return engine;
+        }
 
-  })();
+        send("status", {
+            message: "Loading WebLLM library..."
+        });
 
-  try {
+        const webllm = await import(CDN);
 
-    return await loadingPromise;
+        send("status", {
+            message: "Loading local AI model..."
+        });
 
-  } catch (error) {
+        engine =
+            await webllm.CreateMLCEngine(
 
-    engine = null;
+                MODEL,
 
-    throw error;
+                {
 
-  } finally {
+                    initProgressCallback: progress => {
 
-    loadingPromise = null;
+                        send("progress", {
 
-  }
+                            message:
+                                progress.text,
+
+                            progress:
+                                progress.progress
+
+                        });
+
+                    }
+
+                }
+
+            );
+
+        send("ready", {
+            message: "Local AI is ready."
+        });
+
+        return engine;
+
+    })();
+
+    try {
+
+        return await loadingPromise;
+
+    } catch (error) {
+
+        engine = null;
+
+        throw error;
+
+    } finally {
+
+        loadingPromise = null;
+
+    }
 
 }
 
 
-// =====================================
-// QUESTION NORMALIZATION
-// =====================================
+// ============================================
+// NORMALIZE QUESTION TEXT
+// ============================================
 
-function normalizeQuestion(question) {
+function normalizeQuestion(text) {
 
-  return String(question)
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[^\p{L}\p{N}\s]/gu, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    return String(text)
+        .toLowerCase()
+        .normalize("NFKC")
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
 
 }
 
 
-// =====================================
+// ============================================
 // EXACT DUPLICATE CHECK
-// =====================================
+// ============================================
 
 function exactDuplicate(a, b) {
 
-  return normalizeQuestion(a) ===
-         normalizeQuestion(b);
+    return normalizeQuestion(a) ===
+           normalizeQuestion(b);
 
 }
 
 
-// =====================================
-// AI SEMANTIC COMPARISON
-// =====================================
+// ============================================
+// SINGLE QUESTION COMPARISON
+// ============================================
 
 async function compareQuestions(a, b) {
 
-  if (!a.trim() || !b.trim()) {
-    throw new Error(
-      "Both questions are required."
-    );
-  }
+    if (
+        typeof a !== "string" ||
+        typeof b !== "string" ||
+        !a.trim() ||
+        !b.trim()
+    ) {
 
-  // Layer 1: Exact comparison
+        throw new Error(
+            "Two valid questions are required."
+        );
 
-  if (exactDuplicate(a, b)) {
+    }
 
-    return {
-      result: "duplicate",
-      confidence: 100,
-      reason: "Exact normalized match.",
-      method: "JavaScript"
-    };
+    if (exactDuplicate(a, b)) {
 
-  }
+        return {
 
-  // Layer 2: Local AI comparison
+            result: "duplicate",
 
-  const localAI = await initializeAI();
+            reason: "Exact normalized match.",
 
-  send("status", {
-    message: "AI is comparing questions..."
-  });
+            method: "JavaScript"
 
-  const response =
-    await localAI.chat.completions.create({
+        };
 
-      messages: [
+    }
 
-        {
-          role: "system",
-          content:
+    const ai = await initializeAI();
+
+    const response =
+        await ai.chat.completions.create({
+
+            messages: [
+
+                {
+
+                    role: "system",
+
+                    content:
+
 `You compare examination questions.
 
 Determine whether two questions test the SAME specific fact.
 
-Ignore differences in wording.
+Ignore wording differences.
 
-If they ask for different facts, they are DIFFERENT even if they mention the same artist, artwork, place or event.
+Questions about different facts are DIFFERENT even if they mention the same artist, artwork, place or event.
 
 Reply using exactly one word:
 
 DUPLICATE
 DIFFERENT
 UNCERTAIN`
-        },
 
-        {
-          role: "user",
-          content:
+                },
+
+                {
+
+                    role: "user",
+
+                    content:
+
 `Question A: ${a}
 
 Question B: ${b}
 
 Classification:`
-        }
 
-      ],
+                }
 
-      temperature: 0,
+            ],
 
-      max_tokens: 12
+            temperature: 0,
 
-    });
+            max_tokens: 12
 
-  const raw =
-    response.choices?.[0]?.message?.content
-      ?.trim()
-      .toUpperCase() || "";
+        });
 
-  const label = raw.match(
-    /\b(DUPLICATE|DIFFERENT|UNCERTAIN)\b/
-  )?.[1];
+    const raw =
+        response.choices?.[0]
+            ?.message?.content
+            ?.trim()
+            .toUpperCase() || "";
 
-  if (!label) {
+    const label = raw.match(
+        /\b(DUPLICATE|DIFFERENT|UNCERTAIN)\b/
+    )?.[1];
+
+    if (!label) {
+
+        return {
+
+            result: "uncertain",
+
+            reason:
+                "Unrecognized AI response.",
+
+            method: MODEL
+
+        };
+
+    }
 
     return {
-      result: "uncertain",
-      confidence: null,
-      reason: "Unexpected AI response: " + raw,
-      method: "Local AI"
+
+        result: label.toLowerCase(),
+
+        reason:
+            "Local AI classification.",
+
+        method: MODEL
+
     };
-
-  }
-
-  return {
-    result: label.toLowerCase(),
-    confidence: null,
-    reason: "Local AI classification",
-    method: MODEL
-  };
 
 }
 
 
-// =====================================
+// ============================================
+// BATCH SEMANTIC COMPARISON
+// ============================================
+
+async function compareBatch(
+    candidate,
+    existing
+) {
+
+    if (
+        typeof candidate !== "string" ||
+        !candidate.trim() ||
+        !Array.isArray(existing)
+    ) {
+
+        throw new Error(
+            "Invalid batch comparison."
+        );
+
+    }
+
+    // Exact matches require no AI.
+
+    const exactIndex = existing.findIndex(
+        question =>
+            exactDuplicate(
+                candidate,
+                question
+            )
+    );
+
+    if (exactIndex !== -1) {
+
+        return {
+
+            duplicates: [exactIndex],
+
+            uncertain: false,
+
+            method: "JavaScript"
+
+        };
+
+    }
+
+    const ai = await initializeAI();
+
+    const numbered =
+        existing.map(
+            (question, index) =>
+                `${index}: ${question}`
+        ).join("\n");
+
+    const response =
+        await ai.chat.completions.create({
+
+            messages: [
+
+                {
+
+                    role: "system",
+
+                    content:
+
+`You are a conservative examination-question duplicate detector.
+
+Compare one candidate against each numbered existing question.
+
+A duplicate means both questions test the SAME specific fact.
+
+Different wording or different distractors do not make a new question.
+
+Questions testing different facts are not duplicates, even if they mention the same artist or artwork.
+
+If uncertain, set uncertain to true.
+
+Return ONLY valid JSON in this format:
+
+{"duplicates":[0,2],"uncertain":false}
+
+Use an empty array when there are no duplicates:
+
+{"duplicates":[],"uncertain":false}
+
+The numbers must be indexes from the supplied existing questions.
+
+Do not explain anything.`
+
+                },
+
+                {
+
+                    role: "user",
+
+                    content:
+
+`CANDIDATE:
+${candidate}
+
+EXISTING QUESTIONS:
+${numbered}
+
+JSON:`
+
+                }
+
+            ],
+
+            temperature: 0,
+
+            max_tokens: 100
+
+        });
+
+    const raw =
+        response.choices?.[0]
+            ?.message?.content
+            ?.trim() || "";
+
+    try {
+
+        const cleaned = raw
+
+            .replace(
+                /^```(?:json)?\s*/i,
+                ""
+            )
+
+            .replace(
+                /\s*```$/,
+                ""
+            )
+
+            .trim();
+
+        const result =
+            JSON.parse(cleaned);
+
+        if (
+            !Array.isArray(
+                result.duplicates
+            ) ||
+
+            typeof result.uncertain
+                !== "boolean"
+        ) {
+
+            throw new Error(
+                "Invalid AI result."
+            );
+
+        }
+
+        const valid =
+            result.duplicates.every(
+
+                index =>
+
+                    Number.isInteger(index) &&
+
+                    index >= 0 &&
+
+                    index < existing.length
+
+            );
+
+        if (!valid) {
+
+            throw new Error(
+                "Invalid duplicate index."
+            );
+
+        }
+
+        return {
+
+            duplicates:
+                [...new Set(
+                    result.duplicates
+                )],
+
+            uncertain:
+                result.uncertain,
+
+            method: MODEL
+
+        };
+
+    } catch (error) {
+
+        // Fail closed.
+        // Unrecognized answers are never
+        // automatically accepted.
+
+        return {
+
+            duplicates: [],
+
+            uncertain: true,
+
+            method: MODEL
+
+        };
+
+    }
+
+}
+
+
+// ============================================
 // MESSAGE HANDLER
-// =====================================
+// ============================================
 
 async function handleMessage(data) {
 
-  try {
+    try {
 
-    if (data.action === "initialize") {
+        if (
+            data.action === "initialize"
+        ) {
 
-      await initializeAI();
+            await initializeAI();
+
+            send("result", {
+
+                id: data.id,
+
+                result: {
+
+                    ready: true
+
+                }
+
+            });
+
+        }
+
+        else if (
+            data.action === "compare"
+        ) {
+
+            const result =
+                await compareQuestions(
+
+                    data.questionA,
+
+                    data.questionB
+
+                );
+
+            send("result", {
+
+                id: data.id,
+
+                result
+
+            });
+
+        }
+
+        else if (
+            data.action === "compareBatch"
+        ) {
+
+            const result =
+                await compareBatch(
+
+                    data.candidate,
+
+                    data.existing
+
+                );
+
+            send("result", {
+
+                id: data.id,
+
+                result
+
+            });
+
+        }
+
+        else {
+
+            throw new Error(
+                "Unknown worker action."
+            );
+
+        }
+
+    } catch (error) {
+
+        send("error", {
+
+            id: data.id,
+
+            message:
+                error.message ||
+                "Local AI error."
+
+        });
 
     }
-
-    else if (data.action === "compare") {
-
-      const result =
-        await compareQuestions(
-          data.questionA,
-          data.questionB
-        );
-
-      send("result", {
-        id: data.id,
-        result
-      });
-
-    }
-
-  } catch (error) {
-
-    send("error", {
-      id: data.id,
-      message: error?.message ||
-               String(error)
-    });
-
-  }
 
 }
 
 
-// Process requests sequentially
+// ============================================
+// SERIAL MESSAGE QUEUE
+// ============================================
 
 self.onmessage = event => {
 
-  const data = event.data;
+    const data = event.data;
 
-  queue = queue
-    .then(() => handleMessage(data))
-    .catch(error => {
-
-      send("error", {
-        id: data.id,
-        message: String(error)
-      });
-
-    });
+    queue = queue.then(
+        () => handleMessage(data)
+    );
 
 };
