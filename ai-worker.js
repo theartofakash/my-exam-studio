@@ -1,5 +1,5 @@
 // ============================================
-// EXAM STUDIO — LOCAL WEBLLM WORKER
+// LOCAL WEBLLM WORKER
 // ============================================
 
 const MODEL =
@@ -14,7 +14,6 @@ let loadingPromise = null;
 
 let queue = Promise.resolve();
 
-
 // ============================================
 // SEND MESSAGE TO WEBSITE
 // ============================================
@@ -22,12 +21,11 @@ let queue = Promise.resolve();
 function send(type, data = {}) {
 
     self.postMessage({
+
         type,
         ...data
     });
-
 }
-
 
 // ============================================
 // INITIALIZE LOCAL AI
@@ -36,29 +34,26 @@ function send(type, data = {}) {
 async function initializeAI() {
 
     if (engine) {
-
         return engine;
-
     }
 
     if (loadingPromise) {
-
         return loadingPromise;
-
     }
 
     loadingPromise = (async () => {
 
         send("status", {
+
             message: "Checking WebGPU..."
         });
 
         if (!self.navigator.gpu) {
 
             throw new Error(
+
                 "WebGPU is unavailable on this browser."
             );
-
         }
 
         const adapter =
@@ -67,18 +62,20 @@ async function initializeAI() {
         if (!adapter) {
 
             throw new Error(
+
                 "No compatible GPU adapter found."
             );
-
         }
 
         send("status", {
+
             message: "Loading WebLLM library..."
         });
 
         const webllm = await import(CDN);
 
         send("status", {
+
             message: "Loading local AI model..."
         });
 
@@ -93,26 +90,20 @@ async function initializeAI() {
 
                         send("progress", {
 
-                            message:
-                                progress.text,
+                            message: progress.text,
 
-                            progress:
-                                progress.progress
-
+                            progress: progress.progress
                         });
-
                     }
-
                 }
-
             );
 
         send("ready", {
+
             message: "Local AI is ready."
         });
 
         return engine;
-
     })();
 
     try {
@@ -128,11 +119,8 @@ async function initializeAI() {
     } finally {
 
         loadingPromise = null;
-
     }
-
 }
-
 
 // ============================================
 // NORMALIZE QUESTION TEXT
@@ -141,14 +129,13 @@ async function initializeAI() {
 function normalizeQuestion(text) {
 
     return String(text)
-        .toLowerCase()
         .normalize("NFKC")
-        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .toLowerCase()
+        .replace(/[’‘]/g, "'")
+        .replace(/[“”]/g, '"')
         .replace(/\s+/g, " ")
         .trim();
-
 }
-
 
 // ============================================
 // EXACT DUPLICATE CHECK
@@ -158,9 +145,7 @@ function exactDuplicate(a, b) {
 
     return normalizeQuestion(a) ===
            normalizeQuestion(b);
-
 }
-
 
 // ============================================
 // SINGLE QUESTION COMPARISON
@@ -169,17 +154,21 @@ function exactDuplicate(a, b) {
 async function compareQuestions(a, b) {
 
     if (
+
         typeof a !== "string" ||
         typeof b !== "string" ||
         !a.trim() ||
         !b.trim()
+
     ) {
 
         throw new Error(
+
             "Two valid questions are required."
         );
-
     }
+
+    // Exact matches do not require AI.
 
     if (exactDuplicate(a, b)) {
 
@@ -190,10 +179,10 @@ async function compareQuestions(a, b) {
             reason: "Exact normalized match.",
 
             method: "JavaScript"
-
         };
-
     }
+
+    // Load local AI only when needed.
 
     const ai = await initializeAI();
 
@@ -215,6 +204,22 @@ Determine whether two questions test the SAME specific fact.
 Ignore wording differences.
 
 Questions about different facts are DIFFERENT even if they mention the same artist, artwork, place or event.
+
+Example:
+
+Question A: Who painted the Mona Lisa?
+Question B: Who created the Mona Lisa?
+Answer: DUPLICATE
+
+Question A: Who painted the Mona Lisa?
+Question B: In which year was the Mona Lisa painted?
+Answer: DIFFERENT
+
+Question A: Who painted The Last Supper?
+Question B: Who painted the Mona Lisa?
+Answer: DIFFERENT
+
+If you cannot determine the relationship confidently, answer UNCERTAIN.
 
 Reply using exactly one word:
 
@@ -243,7 +248,6 @@ Classification:`
             temperature: 0,
 
             max_tokens: 12
-
         });
 
     const raw =
@@ -253,8 +257,14 @@ Classification:`
             .toUpperCase() || "";
 
     const label = raw.match(
-        /\b(DUPLICATE|DIFFERENT|UNCERTAIN)\b/
+
+        /^(DUPLICATE|DIFFERENT|UNCERTAIN)[.!]?$/i
+
     )?.[1];
+
+    // Unknown model output is uncertain.
+    // It must never be interpreted as
+    // a confirmed duplicate.
 
     if (!label) {
 
@@ -262,58 +272,65 @@ Classification:`
 
             result: "uncertain",
 
-            reason:
-                "Unrecognized AI response.",
+            reason: "Unrecognized AI response.",
 
             method: MODEL
-
         };
-
     }
 
     return {
 
         result: label.toLowerCase(),
 
-        reason:
-            "Local AI classification.",
+        reason: "Local AI classification.",
 
         method: MODEL
-
     };
-
 }
-
 
 // ============================================
 // BATCH SEMANTIC COMPARISON
+//
+// Available for future integration.
 // ============================================
 
-async function compareBatch(
-    candidate,
-    existing
-) {
+async function compareBatch(candidate, existing) {
 
     if (
+
         typeof candidate !== "string" ||
         !candidate.trim() ||
         !Array.isArray(existing)
+
     ) {
 
         throw new Error(
+
             "Invalid batch comparison."
         );
-
     }
 
-    // Exact matches require no AI.
+    // Empty existing bank means there
+    // is nothing to compare against.
+
+    if (existing.length === 0) {
+
+        return {
+
+            duplicates: [],
+
+            uncertain: false,
+
+            method: "JavaScript"
+        };
+    }
+
+    // Check exact duplicates first.
 
     const exactIndex = existing.findIndex(
+
         question =>
-            exactDuplicate(
-                candidate,
-                question
-            )
+            exactDuplicate(candidate, question)
     );
 
     if (exactIndex !== -1) {
@@ -325,18 +342,17 @@ async function compareBatch(
             uncertain: false,
 
             method: "JavaScript"
-
         };
-
     }
 
     const ai = await initializeAI();
 
-    const numbered =
-        existing.map(
-            (question, index) =>
-                `${index}: ${question}`
-        ).join("\n");
+    const numbered = existing.map(
+
+        (question, index) =>
+            `${index}: ${question}`
+
+    ).join("\n");
 
     const response =
         await ai.chat.completions.create({
@@ -396,7 +412,6 @@ JSON:`
             temperature: 0,
 
             max_tokens: 100
-
         });
 
     const raw =
@@ -408,15 +423,9 @@ JSON:`
 
         const cleaned = raw
 
-            .replace(
-                /^```(?:json)?\s*/i,
-                ""
-            )
+            .replace(/^```(?:json)?\s*/i, "")
 
-            .replace(
-                /\s*```$/,
-                ""
-            )
+            .replace(/\s*```$/, "")
 
             .trim();
 
@@ -424,60 +433,44 @@ JSON:`
             JSON.parse(cleaned);
 
         if (
-            !Array.isArray(
-                result.duplicates
-            ) ||
 
-            typeof result.uncertain
-                !== "boolean"
+            !Array.isArray(result.duplicates) ||
+
+            typeof result.uncertain !== "boolean"
+
         ) {
 
-            throw new Error(
-                "Invalid AI result."
-            );
-
+            throw new Error("Invalid AI result.");
         }
 
         const valid =
-            result.duplicates.every(
+            result.duplicates.every(index =>
 
-                index =>
+                Number.isInteger(index) &&
 
-                    Number.isInteger(index) &&
+                index >= 0 &&
 
-                    index >= 0 &&
-
-                    index < existing.length
-
+                index < existing.length
             );
 
         if (!valid) {
 
-            throw new Error(
-                "Invalid duplicate index."
-            );
-
+            throw new Error("Invalid duplicate index.");
         }
 
         return {
 
-            duplicates:
-                [...new Set(
-                    result.duplicates
-                )],
+            duplicates: [
 
-            uncertain:
-                result.uncertain,
+                ...new Set(result.duplicates)
+            ],
+
+            uncertain: result.uncertain,
 
             method: MODEL
-
         };
 
     } catch (error) {
-
-        // Fail closed.
-        // Unrecognized answers are never
-        // automatically accepted.
 
         return {
 
@@ -486,25 +479,21 @@ JSON:`
             uncertain: true,
 
             method: MODEL
-
         };
-
     }
-
 }
 
-
 // ============================================
-// MESSAGE HANDLER
+// HANDLE MESSAGES FROM WEBSITE
 // ============================================
 
 async function handleMessage(data) {
 
     try {
 
-        if (
-            data.action === "initialize"
-        ) {
+        // INITIALIZE AI
+
+        if (data.action === "initialize") {
 
             await initializeAI();
 
@@ -515,16 +504,13 @@ async function handleMessage(data) {
                 result: {
 
                     ready: true
-
                 }
-
             });
-
         }
 
-        else if (
-            data.action === "compare"
-        ) {
+        // COMPARE TWO QUESTIONS
+
+        else if (data.action === "compare") {
 
             const result =
                 await compareQuestions(
@@ -532,7 +518,6 @@ async function handleMessage(data) {
                     data.questionA,
 
                     data.questionB
-
                 );
 
             send("result", {
@@ -540,14 +525,12 @@ async function handleMessage(data) {
                 id: data.id,
 
                 result
-
             });
-
         }
 
-        else if (
-            data.action === "compareBatch"
-        ) {
+        // COMPARE BATCH
+
+        else if (data.action === "compareBatch") {
 
             const result =
                 await compareBatch(
@@ -555,7 +538,6 @@ async function handleMessage(data) {
                     data.candidate,
 
                     data.existing
-
                 );
 
             send("result", {
@@ -563,17 +545,17 @@ async function handleMessage(data) {
                 id: data.id,
 
                 result
-
             });
-
         }
+
+        // UNKNOWN ACTION
 
         else {
 
             throw new Error(
+
                 "Unknown worker action."
             );
-
         }
 
     } catch (error) {
@@ -583,18 +565,17 @@ async function handleMessage(data) {
             id: data.id,
 
             message:
+
                 error.message ||
                 "Local AI error."
-
         });
-
     }
-
 }
-
 
 // ============================================
 // SERIAL MESSAGE QUEUE
+//
+// Prevents overlapping model requests.
 // ============================================
 
 self.onmessage = event => {
@@ -602,7 +583,7 @@ self.onmessage = event => {
     const data = event.data;
 
     queue = queue.then(
+
         () => handleMessage(data)
     );
-
 };
