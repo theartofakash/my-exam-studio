@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <title>Exam Studio | AI Batch Checker</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+    }
+
+    main {
+      max-width: 700px;
+      margin: auto;
+    }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 18px;
+      margin: 16px 0;
+    }
+
+    button {
+      width: 100%;
+      padding: 13px;
+      margin-top: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #238636;
+      color: white;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+    }
+
+    input {
+      width: 100%;
+      margin: 10px 0;
+      color: white;
+    }
+
+    .track {
+      height: 10px;
+      background: #30363d;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    #bar {
+      width: 0%;
+      height: 100%;
+      background: #2ea043;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .stat {
+      background: #21262d;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .number {
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .fresh { color: #56d364; }
+    .duplicate { color: #ff7b72; }
+    .uncertain { color: #e3b341; }
+
+    .item {
+      border-bottom: 1px solid #30363d;
+      padding: 12px 0;
+      overflow-wrap: anywhere;
+    }
+
+    #status {
+      color: #58a6ff;
+      overflow-wrap: anywhere;
+    }
+
+    small {
+      color: #8b949e;
+    }
+  </style>
+</head>
+
+<body>
+<main>
+
+  <h1>AI Question Bank Checker</h1>
+  <small>Local WebLLM processing</small>
+
+  <div class="card">
+    <strong>1. Select incoming JSON</strong>
+
+    <p>
+      The existing renaissance.json will be
+      loaded automatically from your website.
+    </p>
+
+    <input type="file"
+           id="fileInput"
+           accept=".json,application/json">
+
+    <button id="startBtn">
+      Start Duplicate Detection
+    </button>
+  </div>
+
+  <div class="card">
+    <strong>2. Processing status</strong>
+
+    <p id="status">Waiting for JSON file.</p>
+
+    <div class="track">
+      <div id="bar"></div>
+    </div>
+
+    <p id="progress">0 / 0 comparisons</p>
+
+    <div class="stats">
+      <div class="stat">
+        <div id="freshCount" class="number fresh">0</div>
+        Fresh
+      </div>
+
+      <div class="stat">
+        <div id="duplicateCount"
+             class="number duplicate">0</div>
+        Duplicate
+      </div>
+
+      <div class="stat">
+        <div id="uncertainCount"
+             class="number uncertain">0</div>
+        Uncertain
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>3. Results</strong>
+    <div id="results">
+      Results will appear here.
+    </div>
+
+    <button id="downloadBtn" disabled>
+      Download Fresh Questions
+    </button>
+  </div>
+
+</main>
+
+<script>
+  let worker = null;
+  let incomingBank = null;
+  let existingBank = null;
+
+  let requestId = 0;
+  let pending = new Map();
+
+  let freshQuestions = [];
+  let duplicateQuestions = [];
+  let uncertainQuestions = [];
+
+  const fileInput =
+    document.getElementById("fileInput");
+
+  const startBtn =
+    document.getElementById("startBtn");
+
+  const downloadBtn =
+    document.getElementById("downloadBtn");
+
+  const status =
+    document.getElementById("status");
+
+  const results =
+    document.getElementById("results");
+
+
+  // ================================
+  // READ INCOMING JSON
+  // ================================
+
+  fileInput.addEventListener(
+    "change",
+    async () => {
+
+      try {
+        const file = fileInput.files[0];
+
+        if (!file) return;
+
+        incomingBank = JSON.parse(
+          await file.text()
+        );
+
+        const questions =
+          flattenBank(incomingBank);
+
+        status.textContent =
+          questions.length +
+          " incoming questions loaded.";
+
+      } catch (error) {
+
+        incomingBank = null;
+
+        status.textContent =
+          "Invalid JSON: " + error.message;
+      }
+    }
+  );
+
+
+  // ================================
+  // FLATTEN QUESTION BANK
+  // ================================
+
+  function flattenBank(bank) {
+
+    if (Array.isArray(bank)) {
+      return bank.map(item => ({
+        item,
+        difficulty: null
+      }));
+    }
+
+    const output = [];
+
+    for (const difficulty of [
+      "easy",
+      "medium",
+      "hard"
+    ]) {
+
+      if (!Array.isArray(bank[difficulty])) {
+        continue;
+      }
+
+      for (const item of bank[difficulty]) {
+
+        if (
+          item &&
+          typeof item.question === "string"
+        ) {
+          output.push({
+            item,
+            difficulty
+          });
+        }
+      }
+    }
+
+    return output;
+  }
+
+
+  // ================================
+  // LOAD EXISTING DATABASE
+  // ================================
+
+  async function loadExistingBank() {
+
+    const response = await fetch(
+      "./renaissance.json",
+      { cache: "no-store" }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        "Could not load renaissance.json"
+      );
+    }
+
+    existingBank = await response.json();
+
+    const questions =
+      flattenBank(existingBank);
+
+    if (questions.length === 0) {
+      throw new Error(
+        "Existing question bank is empty or unsupported."
+      );
+    }
+
+    return questions;
+  }
+
+
+  // ================================
+  // CONNECT TO EXISTING AI WORKER
+  // ================================
+
+  function getWorker() {
+
+    if (worker) return worker;
+
+    worker = new Worker("./ai-worker.js");
+
+    worker.onmessage = event => {
+
+      const data = event.data;
+
+      if (
+        data.type === "status" ||
+        data.type === "progress"
+      ) {
+        status.textContent = data.message;
+      }
+
+      if (data.type === "result") {
+
+        const callback =
+          pending.get(data.id);
+
+        if (callback) {
+          pending.delete(data.id);
+          callback.resolve(data.result);
+        }
+      }
+
+      if (data.type === "error") {
+
+        if (pending.has(data.id)) {
+
+          pending.get(data.id)
+            .reject(new Error(data.message));
+
+          pending.delete(data.id);
+
+        } else {
+          status.textContent =
+            "AI error: " + data.message;
+        }
+      }
+    };
+
+    worker.onerror = event => {
+
+      const error = new Error(
+        event.message || "AI worker failed."
+      );
+
+      for (const callback of pending.values()) {
+        callback.reject(error);
+      }
+
+      pending.clear();
+      worker.terminate();
+      worker = null;
+    };
+
+    return worker;
+  }
+
+
+  // ================================
+  // SEND QUESTIONS TO LOCAL AI
+  // ================================
+
+  function compare(a, b) {
+
+    return new Promise((resolve, reject) => {
+
+      const id = ++requestId;
+
+      pending.set(id, {
+        resolve,
+        reject
+      });
+
+      try {
+        getWorker().postMessage({
+
+          action: "compare",
+          id,
+          questionA: a,
+          questionB: b
+
+        });
+
+      } catch (error) {
+
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+
+  // ================================
+  // EXACT NORMALIZATION
+  // ================================
+
+  function normalize(text) {
+
+    return text
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+
+  // ================================
+  // FIND POTENTIAL CANDIDATES
+  // ================================
+
+  function tokens(text) {
+
+    const stopWords = new Set([
+      "who", "what", "which", "when",
+      "where", "why", "how", "the",
+      "a", "an", "is", "was", "of",
+      "in", "did", "does", "and",
+      "to", "for", "by", "on"
+    ]);
+
+    return new Set(
+      normalize(text)
+        .split(" ")
+        .filter(word =>
+          word.length > 1 &&
+          !stopWords.has(word)
+        )
+    );
+  }
+
+  function similarity(a, b) {
+
+    const first = tokens(a);
+    const second = tokens(b);
+
+    const union = new Set([
+      ...first,
+      ...second
+    ]);
+
+    if (!union.size) return 0;
+
+    let shared = 0;
+
+    for (const word of first) {
+      if (second.has(word)) shared++;
+    }
+
+    return shared / union.size;
+  }
+
+
+  // ================================
+  // CLASSIFY EACH QUESTION
+  // ================================
+
+  async function classify(entry, reference) {
+
+    const question = entry.item.question;
+
+    // Layer 1: Exact match
+
+    const exact = reference.find(
+      other =>
+        normalize(other.item.question) ===
+        normalize(question)
+    );
+
+    if (exact) {
+      return {
+        classification: "duplicate",
+        matched: exact.item.question,
+        method: "Exact match"
+      };
+    }
+
+    // Layer 2: Candidate retrieval
+    // Compare only the five most similar
+    // questions to avoid excessive AI work.
+
+    const candidates = reference
+      .map(other => ({
+        other,
+        score: similarity(
+          question,
+          other.item.question
+        )
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+
+    // If retrieval finds no shared terms,
+    // do not assume the question is fresh.
+
+    if (
+      candidates.length === 0 ||
+      candidates[0].score === 0
+    ) {
+      return {
+        classification: "uncertain",
+        matched: null,
+        method: "No candidate found"
+      };
+    }
+
+    let uncertainMatch = null;
+
+    for (const candidate of candidates) {
+
+      const answer = await compare(
+        question,
+        candidate.other.item.question
+      );
+
+      if (answer.result === "duplicate") {
+
+        return {
+          classification: "duplicate",
+          matched:
+            candidate.other.item.question,
+          method: "Local AI"
+        };
+      }
+
+      if (answer.result === "uncertain") {
+        uncertainMatch =
+          candidate.other.item.question;
+      }
+    }
+
+    if (uncertainMatch) {
+
+      return {
+        classification: "uncertain",
+        matched: uncertainMatch,
+        method: "Local AI"
+      };
+    }
+
+    // Five negative comparisons do not prove
+    // that the entire database has no duplicate.
+
+    return {
+      classification: "uncertain",
+      matched: null,
+      method: "Limited candidate search"
+    };
+  }
+
+
+  // ================================
+  // DISPLAY RESULTS
+  // ================================
+
+  function updateCounts() {
+
+    document.getElementById(
+      "freshCount"
+    ).textContent = freshQuestions.length;
+
+    document.getElementById(
+      "duplicateCount"
+    ).textContent = duplicateQuestions.length;
+
+    document.getElementById(
+      "uncertainCount"
+    ).textContent = uncertainQuestions.length;
+  }
+
+  function showResult(entry, outcome) {
+
+    const div = document.createElement("div");
+
+    div.className =
+      "item " + outcome.classification;
+
+    const title = document.createElement("strong");
+
+    title.textContent =
+      outcome.classification.toUpperCase();
+
+    const question = document.createElement("p");
+
+    question.textContent =
+      entry.item.question;
+
+    const details = document.createElement("small");
+
+    details.textContent =
+      outcome.method +
+      (outcome.matched
+        ? " | Compared with: " + outcome.matched
+        : "");
+
+    div.append(title, question, details);
+
+    results.prepend(div);
+  }
+
+
+  // ================================
+  // START BATCH PROCESSING
+  // ================================
+
+  startBtn.addEventListener("click", async () => {
+
+    if (!incomingBank) {
+      status.textContent =
+        "Select an incoming JSON file first.";
+      return;
+    }
+
+    startBtn.disabled = true;
+    fileInput.disabled = true;
+    downloadBtn.disabled = true;
+
+    freshQuestions = [];
+    duplicateQuestions = [];
+    uncertainQuestions = [];
+
+    results.textContent = "";
+    updateCounts();
+
+    try {
+
+      const existing =
+        await loadExistingBank();
+
+      const incoming =
+        flattenBank(incomingBank);
+
+      // Also compare against earlier incoming
+      // questions, not only the existing bank.
+
+      const reference = [...existing];
+
+      const total = incoming.length;
+
+      for (let i = 0; i < total; i++) {
+
+        const entry = incoming[i];
+
+        status.textContent =
+          "Checking question " +
+          (i + 1) + " of " + total;
+
+        const outcome =
+          await classify(entry, reference);
+
+        const record = {
+          ...entry,
+          outcome
+        };
+
+        if (
+          outcome.classification ===
+          "duplicate"
+        ) {
+          duplicateQuestions.push(record);
+        } else if (
+          outcome.classification ===
+          "fresh"
+        ) {
+          freshQuestions.push(record);
+        } else {
+          uncertainQuestions.push(record);
+        }
+
+        // Retain every incoming question
+        // as a possible later comparison target.
+
+        reference.push(entry);
+
+        updateCounts();
+
+        showResult(entry, outcome);
+
+        const percentage =
+          Math.round(((i + 1) / total) * 100);
+
+        document.getElementById(
+          "bar"
+        ).style.width = percentage + "%";
+
+        document.getElementById(
+          "progress"
+        ).textContent =
+          (i + 1) + " / " + total +
+          " questions processed";
+      }
+
+      status.textContent =
+        "Batch processing complete. Review uncertain questions.";
+
+      downloadBtn.disabled =
+        freshQuestions.length === 0;
+
+    } catch (error) {
+
+      status.textContent =
+        "Processing stopped: " + error.message;
+
+    } finally {
+
+      startBtn.disabled = false;
+      fileInput.disabled = false;
+    }
+  });
+
+
+  // ================================
+  // EXPORT CONFIRMED FRESH QUESTIONS
+  // ================================
+
+  downloadBtn.addEventListener("click", () => {
+
+    const output = {
+      topic: incomingBank.topic ||
+             "Renaissance",
+      easy: [],
+      medium: [],
+      hard: []
+    };
+
+    for (const record of freshQuestions) {
+
+      const difficulty =
+        record.difficulty || "medium";
+
+      output[difficulty].push(record.item);
+    }
+
+    const blob = new Blob(
+      [JSON.stringify(output, null, 2)],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "fresh-renaissance.json";
+    link.click();
+
+    setTimeout(
+      () => URL.revokeObjectURL(url),
+      1000
+    );
+  });
+
+</script>
+</body>
+</html>
