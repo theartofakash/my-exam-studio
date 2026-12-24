@@ -14,365 +14,465 @@
     <link rel="stylesheet" href="style.css">
 
     <script src="script.js" defer></script>
+
+    <script src="bank-update.js" defer></script>
 </head>
 
 <body>
 
-    <main class="container">
+<main class="container">
 
-        <!-- HEADER -->
+    <!-- HEADER -->
 
-        <header class="header">
+    <header class="header">
 
-            <h1>MCQs TEST</h1>
+        <h1>MCQs TEST</h1>
 
-            <p>
-                The aim of this tool is to allow users
-                to prepare better for their exams.
+        <p>
+            The aim of this tool is to allow users
+            to prepare better for their exams.
+        </p>
+
+    </header>
+
+
+    <!-- GENERATE AND IMPORT -->
+
+    <section class="setup">
+
+        <div class="setup-box">
+
+            <h2>Generate 20 MCQs</h2>
+
+            <textarea
+                id="topicInput"
+                placeholder="Type any topic here..."></textarea>
+
+            <button
+                id="generateBtn"
+                class="main-btn">
+
+                Generate!
+
+            </button>
+
+        </div>
+
+
+        <!-- ORIGINAL IMPORT: NO AI -->
+
+        <div class="setup-box">
+
+            <h2>Import Questions</h2>
+
+            <p class="format-label">
+                Paste questions in this format
+                or upload JSON
             </p>
 
-        </header>
-
-
-        <!-- GENERATE AND IMPORT -->
-
-        <section class="setup">
-
-            <!-- GENERATE QUESTIONS -->
-
-            <div class="setup-box">
-
-                <h2>Generate 20 MCQs</h2>
-
-                <textarea
-                    id="topicInput"
-                    placeholder="Type any topic here..."></textarea>
-
-                <button id="generateBtn"
-                        class="main-btn">
-
-                    Generate!
-
-                </button>
-
-            </div>
-
-
-            <!-- IMPORT QUESTIONS -->
-
-            <div class="setup-box">
-
-                <h2>Import Questions</h2>
-
-                <p class="format-label">
-                    Paste questions in this format or upload JSON
-                </p>
-
-                <textarea
-                    id="importInput"
-                    placeholder="Question: Which movement is associated with Marcel Duchamp?
+            <textarea
+                id="importInput"
+                placeholder="Question: Which movement is associated with Marcel Duchamp?
 A. Dadaism
 B. Futurism
 C. Cubism
 D. Surrealism
 Answer: 0"></textarea>
 
-                <input
-                    type="file"
-                    id="fileInput"
-                    accept=".json,application/json">
-
-                <button id="importBtn"
-                        class="main-btn">
-
-                    IMPORT
-
-                </button>
-
-            </div>
-
-        </section>
-
-
-        <!-- STATUS -->
-
-        <p id="statusMessage"
-           class="status-message"
-           role="status"
-           aria-live="polite">
-
-            Loading question bank...
-
-        </p>
-
-
-        <!-- BANNER -->
-
-        <section class="banner">
-
-            ALL THE BEST ♡
-
-        </section>
-
-
-        <!-- DATE AND TIMER -->
-
-        <section class="test-info">
-
-            <div id="dateTime" class="info-box">
-                Current date and time
-            </div>
-
-            <div class="info-box timer-box">
-
-                Timer
-
-                <strong id="timer">
-                    00:00:00
-                </strong>
-
-            </div>
-
-        </section>
-
-
-        <!-- PROGRESS -->
-
-        <section class="progress-section">
-
-            <div class="progress-labels">
-
-                <span id="questionCounter">
-                    Question 0 / 0
-                </span>
-
-                <span id="attemptedCounter">
-                    Attempted: 0
-                </span>
-
-            </div>
-
-            <div class="progress-track">
-
-                <div id="progressBar"
-                     class="progress-bar">
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- QUIZ -->
-
-        <section id="quizSection"
-                 class="quiz-section"
-                 hidden>
-
-            <h2 id="questionText">
-                Question
-            </h2>
-
-            <h3 class="options-heading">
-                OPTIONS:
-            </h3>
-
-            <div id="optionsContainer"
-                 class="options-container">
-            </div>
-
-
-            <!-- NAVIGATION -->
-
-            <div class="navigation">
-
-                <button id="previousBtn"
-                        class="nav-btn">
-
-                    PREVIOUS
-
-                </button>
-
-                <button id="skipBtn"
-                        class="nav-btn">
-
-                    SKIP
-
-                </button>
-
-                <button id="nextBtn"
-                        class="nav-btn">
-
-                    NEXT
-
-                </button>
-
-            </div>
-
-
-            <!-- SUBMIT -->
-
-            <div class="submit-container">
-
-                <button id="submitBtn"
-                        class="submit-btn">
-
-                    SUBMIT
-
-                </button>
-
-            </div>
-
-        </section>
-
-
-        <!-- EMPTY STATE -->
-
-        <section id="emptyState"
-                 class="empty-state">
-
-            Your questions will appear here.
-
-        </section>
-
-
-        <!-- RESULTS -->
-
-        <section id="resultSection"
-                 class="result-section"
-                 hidden>
-
-            <h2>TEST RESULTS</h2>
-
-            <p id="resultMessage"
-               class="result-message">
-            </p>
-
-            <div class="score-display">
-
-                <span id="scorePercentage">
-                    0%
-                </span>
-
-                <small>Your Score</small>
-
-            </div>
-
-
-            <!-- STATISTICS -->
-
-            <div class="statistics">
-
-                <div class="stat-card">
-
-                    <span id="totalResult">0</span>
-
-                    <p>Total Questions</p>
-
-                </div>
-
-                <div class="stat-card">
-
-                    <span id="attemptedResult">0</span>
-
-                    <p>Attempted</p>
-
-                </div>
-
-                <div class="stat-card correct">
-
-                    <span id="correctResult">0</span>
-
-                    <p>Correct</p>
-
-                </div>
-
-                <div class="stat-card wrong">
-
-                    <span id="wrongResult">0</span>
-
-                    <p>Wrong</p>
-
-                </div>
-
-                <div class="stat-card">
-
-                    <span id="skippedResult">0</span>
-
-                    <p>Unattempted</p>
-
-                </div>
-
-                <div class="stat-card">
-
-                    <span id="timeResult">00:00:00</span>
-
-                    <p>Time Taken</p>
-
-                </div>
-
-            </div>
-
-
-            <!-- FILTERS -->
-
-            <h2>ANSWER REVIEW</h2>
-
-            <div class="review-filters">
-
-                <button class="filter-btn active"
-                        data-filter="all">
-
-                    All
-
-                </button>
-
-                <button class="filter-btn"
-                        data-filter="correct">
-
-                    Correct
-
-                </button>
-
-                <button class="filter-btn"
-                        data-filter="wrong">
-
-                    Wrong
-
-                </button>
-
-                <button class="filter-btn"
-                        data-filter="skipped">
-
-                    Unattempted
-
-                </button>
-
-            </div>
-
-            <div id="answerReview"
-                 class="answer-review">
-            </div>
-
-            <button id="restartBtn"
-                    class="submit-btn">
-
-                NEW TEST
+            <input
+                type="file"
+                id="fileInput"
+                accept=".json,application/json">
+
+            <button
+                id="importBtn"
+                class="main-btn">
+
+                IMPORT
 
             </button>
 
-        </section>
+        </div>
+
+    </section>
 
 
-        <!-- FOOTER -->
+    <!-- STATUS -->
 
-        <footer>
+    <p
+        id="statusMessage"
+        class="status-message"
+        role="status"
+        aria-live="polite">
 
-            Made for learning, revision and practice.
+        Loading question bank...
 
-        </footer>
+    </p>
 
-    </main>
+
+    <!-- BANNER -->
+
+    <section class="banner">
+
+        ALL THE BEST ♡
+
+    </section>
+
+
+    <!-- DATE AND TIMER -->
+
+    <section class="test-info">
+
+        <div id="dateTime" class="info-box">
+
+            Current date and time
+
+        </div>
+
+        <div class="info-box timer-box">
+
+            Timer
+
+            <strong id="timer">
+
+                00:00:00
+
+            </strong>
+
+        </div>
+
+    </section>
+
+
+    <!-- PROGRESS -->
+
+    <section class="progress-section">
+
+        <div class="progress-labels">
+
+            <span id="questionCounter">
+
+                Question 0 / 0
+
+            </span>
+
+            <span id="attemptedCounter">
+
+                Attempted: 0
+
+            </span>
+
+        </div>
+
+        <div class="progress-track">
+
+            <div
+                id="progressBar"
+                class="progress-bar">
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- QUIZ -->
+
+    <section
+        id="quizSection"
+        class="quiz-section"
+        hidden>
+
+        <h2 id="questionText">
+
+            Question
+
+        </h2>
+
+        <h3 class="options-heading">
+
+            OPTIONS:
+
+        </h3>
+
+        <div
+            id="optionsContainer"
+            class="options-container">
+
+        </div>
+
+
+        <!-- NAVIGATION -->
+
+        <div class="navigation">
+
+            <button
+                id="previousBtn"
+                class="nav-btn">
+
+                PREVIOUS
+
+            </button>
+
+            <button
+                id="skipBtn"
+                class="nav-btn">
+
+                SKIP
+
+            </button>
+
+            <button
+                id="nextBtn"
+                class="nav-btn">
+
+                NEXT
+
+            </button>
+
+        </div>
+
+
+        <!-- SUBMIT -->
+
+        <div class="submit-container">
+
+            <button
+                id="submitBtn"
+                class="submit-btn">
+
+                SUBMIT
+
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- EMPTY STATE -->
+
+    <section
+        id="emptyState"
+        class="empty-state">
+
+        Your questions will appear here.
+
+    </section>
+
+
+    <!-- RESULTS -->
+
+    <section
+        id="resultSection"
+        class="result-section"
+        hidden>
+
+        <h2>TEST RESULTS</h2>
+
+        <p
+            id="resultMessage"
+            class="result-message">
+
+        </p>
+
+        <div class="score-display">
+
+            <span id="scorePercentage">
+
+                0%
+
+            </span>
+
+            <small>Your Score</small>
+
+        </div>
+
+
+        <!-- STATISTICS -->
+
+        <div class="statistics">
+
+            <div class="stat-card">
+
+                <span id="totalResult">0</span>
+
+                <p>Total Questions</p>
+
+            </div>
+
+            <div class="stat-card">
+
+                <span id="attemptedResult">0</span>
+
+                <p>Attempted</p>
+
+            </div>
+
+            <div class="stat-card correct">
+
+                <span id="correctResult">0</span>
+
+                <p>Correct</p>
+
+            </div>
+
+            <div class="stat-card wrong">
+
+                <span id="wrongResult">0</span>
+
+                <p>Wrong</p>
+
+            </div>
+
+            <div class="stat-card">
+
+                <span id="skippedResult">0</span>
+
+                <p>Unattempted</p>
+
+            </div>
+
+            <div class="stat-card">
+
+                <span id="timeResult">
+
+                    00:00:00
+
+                </span>
+
+                <p>Time Taken</p>
+
+            </div>
+
+        </div>
+
+
+        <!-- ANSWER REVIEW -->
+
+        <h2>ANSWER REVIEW</h2>
+
+        <div class="review-filters">
+
+            <button
+                class="filter-btn active"
+                data-filter="all">
+
+                All
+
+            </button>
+
+            <button
+                class="filter-btn"
+                data-filter="correct">
+
+                Correct
+
+            </button>
+
+            <button
+                class="filter-btn"
+                data-filter="wrong">
+
+                Wrong
+
+            </button>
+
+            <button
+                class="filter-btn"
+                data-filter="skipped">
+
+                Unattempted
+
+            </button>
+
+        </div>
+
+        <div
+            id="answerReview"
+            class="answer-review">
+
+        </div>
+
+        <button
+            id="restartBtn"
+            class="submit-btn">
+
+            NEW TEST
+
+        </button>
+
+    </section>
+
+
+    <!-- INCREASE QUESTION BANK -->
+
+    <section class="setup">
+
+        <div class="setup-box">
+
+            <h2>Increase Question Bank</h2>
+
+            <p class="format-label">
+
+                Upload a JSON file to check
+                new questions using local AI
+                before adding them permanently
+                to the Renaissance question bank.
+
+            </p>
+
+            <input
+                type="file"
+                id="bankUpdateFile"
+                accept=".json,application/json">
+
+            <input
+                type="password"
+                id="bankUpdatePassword"
+                placeholder="Enter password"
+                autocomplete="off"
+                style="width:100%;padding:14px;border:2px solid #222;background:white;color:#151515;">
+
+            <input
+                type="password"
+                id="bankUpdateToken"
+                placeholder="GitHub access token"
+                autocomplete="off"
+                style="width:100%;padding:14px;border:2px solid #222;background:white;color:#151515;">
+
+            <button
+                id="bankUpdateBtn"
+                class="main-btn"
+                type="button">
+
+                UPLOAD
+
+            </button>
+
+            <p
+                id="bankUpdateStatus"
+                class="status-message"
+                role="status"
+                aria-live="polite">
+
+            </p>
+
+        </div>
+
+    </section>
+
+
+    <!-- FOOTER -->
+
+    <footer>
+
+        Made for learning, revision and practice.
+
+    </footer>
+
+</main>
 
 </body>
 
